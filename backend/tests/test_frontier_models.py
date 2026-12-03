@@ -76,7 +76,7 @@ def test_kimi_requests_low_reasoning_without_sampling_overrides(monkeypatch):
 
 @pytest.mark.parametrize(
     ("backend", "frontier_ids"),
-    [("direct", set()), ("tokendance", {"kimi-k3.1-pro", "qwen4-max", "hy4"})],
+    [("direct", set()), ("tokendance", {"kimi-k3.1-pro", "qwen4-max", "hy4", "glm-5.4"})],
 )
 def test_selectable_frontier_models_match_supported_routes(monkeypatch, backend, frontier_ids):
     monkeypatch.setattr(settings, "INFERENCE_BACKEND", backend)

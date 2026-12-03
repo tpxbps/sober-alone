@@ -25,6 +25,15 @@ class ModelSpec:
 
 MODEL_SPECS = (
     ModelSpec(
+        "glm-5.4",
+        "glm-5.4",
+        "zhipuai",
+        "Zhipu GLM",
+        tier="frontier",
+        backends=("tokendance",),
+        reaction_output_method="function_calling",
+    ),
+    ModelSpec(
         "kimi-k3.1-pro",
         "kimi-k3.1-pro",
         "moonshot",
