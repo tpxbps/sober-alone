@@ -23,6 +23,25 @@ async def delete_game_checkpoints(
     checkpointer = get_game_checkpointer()
     if checkpointer is None:
         return
+    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+    if isinstance(checkpointer, AsyncSqliteSaver):
+        # BINARY range over the leading primary-key column, including orphan attempts.
+        # The successor of the separator "_" is "`". No LIKE wildcard escaping.
+        await checkpointer.setup()
+        bounds = (session_id + "_", session_id + "`")
+        async with checkpointer.lock:
+            try:
+                for table in ("writes", "checkpoints"):
+                    await checkpointer.conn.execute(
+                        f"DELETE FROM {table} WHERE thread_id >= ? AND thread_id < ?", bounds
+                    )
+                await checkpointer.conn.commit()
+            except BaseException:
+                await checkpointer.conn.rollback()
+                raise
+        return
+
     # Include isolated attempts, including orphaned attempts after a process restart.
     isolated = set()
     async for item in checkpointer.alist(None):

@@ -49,6 +49,10 @@ def remove_flow_controller(session_id: str):
     release_speech_lock(session_id)
 
 
+def has_registered_controller(session_id: str) -> bool:
+    return session_id in _flow_controllers
+
+
 def prune_flow_controllers(max_idle) -> list[str]:
     return _flow_controllers.prune_inactive(max_idle)
 

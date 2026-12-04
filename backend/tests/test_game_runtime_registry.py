@@ -109,3 +109,33 @@ async def test_game_creation_failure_removes_incomplete_session(monkeypatch):
     assert result["success"] is False
     assert session_count == 0
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_sqlite_cleanup_only_reads_session_key_range(tmp_path):
+    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+    async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.db")) as saver:
+        await saver.setup()
+        threads = ("one_a", "one_a_attempt", "one2_a")
+        async with saver.conn.cursor() as cur:
+            for thread in threads:
+                await cur.execute(
+                    "INSERT INTO checkpoints(thread_id,checkpoint_ns,checkpoint_id,checkpoint) "
+                    "VALUES (?, '', '1', X'FF')",
+                    (thread,),
+                )
+                await cur.execute(
+                    "INSERT INTO writes(thread_id,checkpoint_ns,checkpoint_id,task_id,idx,channel,value) "
+                    "VALUES (?, '', '1','task',0,'x',X'FF')",
+                    (thread,),
+                )
+        await saver.conn.commit()
+        set_game_checkpointer(saver)
+        try:
+            await delete_game_checkpoints("one")
+            for table in ("checkpoints", "writes"):
+                async with saver.conn.execute(f"SELECT thread_id FROM {table}") as cur:
+                    assert await cur.fetchall() == [("one2_a",)]
+        finally:
+            set_game_checkpointer(None)

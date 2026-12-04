@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 from langchain.messages import AIMessageChunk
-from langchain_core.exceptions import OutputParserException
 
 from app.agents.agent_manager import AgentManager
 from app.agents.agent_player import AgentPlayer, StreamToken
@@ -174,138 +173,34 @@ async def test_agent_manager_disables_rag_when_script_collection_is_missing(monk
 
 
 @pytest.mark.asyncio
-async def test_reaction_schema_failure_gets_one_targeted_repair_attempt():
-    class StructuredReaction:
-        def __init__(self):
-            self.calls = 0
-            self.prompts = []
-
-        async def ainvoke(self, messages):
-            self.calls += 1
-            self.prompts.append(messages[-1].content)
-            if self.calls == 1:
-                raise OutputParserException("invalid tool arguments")
-            return SpeechReactionPayload(
-                suspicion_changes=[{"target": "林岚", "score": 0.6, "reason": "时间线不一致"}],
-                main_perspective="赵屿质疑林岚的时间线。",
-            )
-
-    structured = StructuredReaction()
-    player = object.__new__(AgentPlayer)
-    player.character_name = "程宇"
-    player.character_id = "ai"
-    player.reaction_llm_model = "mimo-v2.5"
-    player._reaction_structured = structured
-    player._reaction_system_prompt = "系统提示"
-
-    result = await player.react_to_speech("赵屿", "我怀疑林岚隐瞒了时间线。")
-
-    assert structured.calls == 2
-    assert "格式纠正" in structured.prompts[1]
-    assert result.my_suspicion_graph["林岚"].score == 0.6
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("failure", ["connection", "timeout", "empty"])
-async def test_reaction_recovers_once_without_confusing_transport_and_schema(monkeypatch, failure):
-    import httpx
-    from openai import APIConnectionError, APITimeoutError
-
-    monkeypatch.setattr(settings, "INFERENCE_BACKEND", "tokendance")
-    calls = []
-
-    class Structured:
-        async def ainvoke(self, messages):
-            calls.append(messages[-1].content)
-            if len(calls) == 1:
-                request = httpx.Request("POST", "https://example.invalid")
-                if failure == "connection":
-                    raise APIConnectionError(request=request)
-                if failure == "timeout":
-                    raise APITimeoutError(request=request)
-                return None
-            return SpeechReactionPayload(main_perspective="一条有效的新发言记录")
-
-    player = object.__new__(AgentPlayer)
-    player.character_name = "甲"
-    player.character_id = "ai"
-    player.reaction_llm_model = "deepseek-flash"
-    player._reaction_structured = Structured()
-    player._reaction_system_prompt = "系统提示"
-    reaction = await player.react_to_speech("乙", "现场还有一个时间点需要核实。")
-    assert len(calls) == 2
-    assert ("格式纠正" in calls[1]) == (failure == "empty")
-    assert reaction.main_perspective == "一条有效的新发言记录"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("retry_after,expected_calls", [("0.01", 2), ("60", 1)])
-async def test_reaction_429_waits_within_total_budget(monkeypatch, retry_after, expected_calls):
-    import time
-
-    from test_rate_limits import limited
-
-    from app.core import rate_limits
-
-    monkeypatch.setattr(rate_limits.random, "uniform", lambda *_: 0)
-    starts = []
-
-    class Structured:
-        async def ainvoke(self, messages):
-            starts.append(time.perf_counter())
-            if len(starts) == 1:
-                raise limited(retry_after)
-            return SpeechReactionPayload(main_perspective="观察记录")
-
-    player = object.__new__(AgentPlayer)
-    player.character_name = "甲"
-    player.character_id = "ai"
-    player.reaction_llm_model = "deepseek-flash"
-    player._reaction_structured = Structured()
-    player._reaction_system_prompt = "系统提示"
-    result = await player.react_to_speech("乙", "发言")
-    assert len(starts) == expected_calls
-    if expected_calls == 2:
-        assert starts[1] - starts[0] >= 0.01
-        assert result.main_perspective == "观察记录"
-    else:
-        assert result.main_perspective == ""
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("failure,expected_calls", [("connection", 2), ("account", 1)])
-async def test_reaction_recovery_is_bounded_and_does_not_retry_account_errors(
-    monkeypatch, failure, expected_calls, caplog
-):
-    import httpx
-    from openai import APIConnectionError
-
+@pytest.mark.parametrize("failure", ["timeout", "invalid", "account"])
+async def test_listener_uses_one_call_and_preserves_account_recovery(failure):
     from app.core.inference import InferenceRecoveryError
 
-    monkeypatch.setattr(settings, "INFERENCE_BACKEND", "tokendance")
     calls = []
 
     class Structured:
         async def ainvoke(self, messages):
             calls.append(messages)
+            if failure == "timeout":
+                raise TimeoutError()
             if failure == "account":
                 raise InferenceRecoveryError("api_key_quota")
-            raise APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
+            return None
 
     player = object.__new__(AgentPlayer)
-    player.character_name = "甲"
+    player.character_name = "listener"
     player.character_id = "ai"
     player.reaction_llm_model = "deepseek-flash"
     player._reaction_structured = Structured()
-    player._reaction_system_prompt = "系统提示"
+    player._reaction_system_prompt = "system"
     if failure == "account":
         with pytest.raises(InferenceRecoveryError):
-            await player.react_to_speech("乙", "现场还有一个时间点需要核实。")
+            await player.react_to_speech("speaker", "hello")
     else:
-        result = await player.react_to_speech("乙", "现场还有一个时间点需要核实。")
-        assert result.main_perspective == ""
-        assert "Reaction analysis failed" in caplog.text
-    assert len(calls) == expected_calls
+        reaction = await player.react_to_speech("speaker", "hello")
+        assert not reaction.my_suspicion_graph and not reaction.main_perspective
+    assert len(calls) == 1
 
 
 @pytest.mark.asyncio

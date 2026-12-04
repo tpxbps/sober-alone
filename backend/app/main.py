@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from app.agents.agent_manager import prune_agent_managers
+from app.agents.agent_manager import prune_agent_managers, remove_agent_manager
 from app.api.routes import game, script_editor, system
 from app.core.config import settings
 from app.core.static_images import ImageStaticFiles
@@ -17,18 +17,20 @@ from app.db.session import engine
 from app.script_editor.graph import set_script_gen_graph
 from app.script_editor.services.operation_service import editor_operation_runner
 from app.services.checkpoint_runtime import set_game_checkpointer
-from app.services.game_service import prune_flow_controllers
+from app.services.game_service import has_registered_controller, prune_flow_controllers
 
 
 async def _runtime_janitor(stop: asyncio.Event) -> None:
     """Release only idle process objects; durable games and checkpoints remain."""
     while not stop.is_set():
         try:
-            await asyncio.wait_for(stop.wait(), timeout=3600)
+            await asyncio.wait_for(stop.wait(), timeout=300)
         except TimeoutError:
-            max_idle = timedelta(hours=72)
+            max_idle = timedelta(minutes=60)
             expired = set(prune_flow_controllers(max_idle))
-            expired.update(prune_agent_managers(max_idle))
+            for session_id in expired:
+                remove_agent_manager(session_id)
+            expired.update(prune_agent_managers(max_idle, has_registered_controller))
             from app.services.game_speech import release_speech_lock
 
             for session_id in expired:

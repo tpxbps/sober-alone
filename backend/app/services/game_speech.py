@@ -23,6 +23,11 @@ def session_lock(session_id: str) -> asyncio.Lock:
     return _ai_speech_locks.setdefault(session_id, asyncio.Lock())
 
 
+def speech_in_progress(session_id: str) -> bool:
+    lock = _ai_speech_locks.get(session_id)
+    return lock is not None and lock.locked()
+
+
 def release_speech_lock(session_id: str) -> None:
     lock = _ai_speech_locks.get(session_id)
     if lock is not None and not lock.locked():

@@ -401,9 +401,13 @@ def peek_agent_manager(session_id: str) -> AgentManager | None:
     return _agent_managers.get(session_id)
 
 
-def prune_agent_managers(max_idle: timedelta) -> list[str]:
+def prune_agent_managers(max_idle: timedelta, is_protected=None) -> list[str]:
     cutoff = datetime.now(UTC) - max_idle
-    expired = [key for key, touched in _agent_manager_access.items() if touched < cutoff]
+    expired = [
+        key
+        for key, touched in _agent_manager_access.items()
+        if touched < cutoff and (is_protected is None or not is_protected(key))
+    ]
     for session_id in expired:
         _agent_managers.pop(session_id, None)
         _agent_manager_access.pop(session_id, None)

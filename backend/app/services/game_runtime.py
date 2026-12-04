@@ -98,9 +98,15 @@ class FlowControllerRegistry:
             self._last_access.pop(session_id, None)
 
     def prune_inactive(self, max_age: timedelta) -> list[str]:
+        from app.services.game_speech import speech_in_progress
+
         cutoff = datetime.now() - max_age
         with self._lock:
-            expired = [sid for sid, touched in self._last_access.items() if touched < cutoff]
+            expired = [
+                sid
+                for sid, touched in self._last_access.items()
+                if touched < cutoff and not speech_in_progress(sid)
+            ]
             for session_id in expired:
                 self._controllers.pop(session_id, None)
                 self._last_access.pop(session_id, None)

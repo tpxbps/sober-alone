@@ -20,10 +20,8 @@ from dataclasses import dataclass
 from typing import Any, Union
 
 from langchain.messages import HumanMessage
-from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from pydantic import ValidationError
 
 from app.agents.agent_prompts import build_role_system_prompt
 from app.agents.context import clear_db_session, set_db_session
@@ -36,7 +34,6 @@ from app.agents.game_model_paths import (
 from app.agents.reaction import (
     REACTION_MODEL_TIMEOUT_SECONDS,
     REACTION_SLOW_LOG_SECONDS,
-    REACTION_TASK_TIMEOUT_SECONDS,
     HumanSpeechReactionPayload,
     SpeechReaction,
     SpeechReactionPayload,
@@ -47,10 +44,8 @@ from app.core.config import settings
 from app.core.inference import (
     InferenceRecoveryError,
     raise_for_inference_recovery,
-    retryable_gateway_error,
 )
 from app.core.llm_factory import create_summary_llm
-from app.core.rate_limits import retry_delay_seconds
 from app.game.clues import stage_public_clues
 
 logger = logging.getLogger(__name__)
@@ -608,96 +603,54 @@ submit_final_vote(suspect_name="角色全名", reasoning="1-2句投票理由")
                 is_human=is_human,
             )
 
-            repair_schema = False
-            for attempt in range(2):
-                prompt = analysis_prompt
-                if repair_schema:
-                    prompt += """
-
-【格式纠正】上次返回格式不符合要求。suspicion_changes 和
-suspected_by_changes 必须是数组；没有变化时返回空数组。main_perspective 必须是字符串，
-不要返回数组或对象；score 必须是 0 到 1 的绝对怀疑程度。
-target 和 suspecter 只能是合法的其他角色，禁止填自己的名字。请重新返回完整结构。"""
-                if is_human:
-                    prompt = prompt.replace("main_perspective 必须是字符串，", "")
-                remaining = REACTION_TASK_TIMEOUT_SECONDS - (time.perf_counter() - started_at)
-                if remaining <= 0:
-                    break
-                try:
-                    async with asyncio.timeout(min(REACTION_MODEL_TIMEOUT_SECONDS, remaining)):
-                        result = await structured.ainvoke(
-                            [
-                                SystemMessage(
-                                    content=build_reaction_system_prompt(
-                                        self.system_prompt, self.personal_script, is_human=True
-                                    )
-                                    if is_human
-                                    else self._reaction_system_prompt
-                                ),
-                                HumanMessage(content=prompt),
-                            ]
-                        )
-                    reaction = None
-                    if result and isinstance(result, schema):
-                        reaction = result.to_reaction()
-                    elif isinstance(result, dict):
-                        reaction = schema.model_validate(result).to_reaction()
-                    if reaction is not None:
-                        allowed = set(reaction_context.get("character_names") or [])
-                        targets = set(reaction.my_suspicion_graph) | set(reaction.my_suspected_by)
-                        if (
-                            allowed
-                            and targets
-                            and (targets - allowed or self.character_name in targets)
-                        ):
-                            raise ValueError("反应包含非法角色")
-                        elapsed = time.perf_counter() - started_at
-                        if elapsed >= REACTION_SLOW_LOG_SECONDS:
-                            logger.info(
-                                "Slow reaction analysis character=%s model=%s duration_ms=%d "
-                                "attempt=%d",
-                                self.character_id,
-                                self.reaction_llm_model,
-                                round(elapsed * 1000),
-                                attempt + 1,
-                            )
-                        return reaction
-                    raise ValueError("Missing structured reaction")
-                except (ValidationError, OutputParserException, ValueError) as exc:
-                    if attempt == 0:
-                        repair_schema = True
-                        continue
-                    logger.warning(
-                        "Reaction schema repair failed character=%s model=%s error=%s",
-                        self.character_id,
-                        self.reaction_llm_model,
-                        type(exc).__name__,
+            try:
+                async with asyncio.timeout(REACTION_MODEL_TIMEOUT_SECONDS):
+                    result = await structured.ainvoke(
+                        [
+                            SystemMessage(
+                                content=build_reaction_system_prompt(
+                                    self.system_prompt, self.personal_script, is_human=True
+                                )
+                                if is_human
+                                else self._reaction_system_prompt
+                            ),
+                            HumanMessage(content=analysis_prompt),
+                        ]
                     )
-                except InferenceRecoveryError:
-                    raise
-                except Exception as exc:
-                    raise_for_inference_recovery(exc)
-                    if attempt == 0 and (
-                        isinstance(exc, TimeoutError) or retryable_gateway_error(exc)
+                reaction = None
+                if result and isinstance(result, schema):
+                    reaction = result.to_reaction()
+                elif isinstance(result, dict):
+                    reaction = schema.model_validate(result).to_reaction()
+                if reaction is not None:
+                    allowed = set(reaction_context.get("character_names") or [])
+                    targets = set(reaction.my_suspicion_graph) | set(reaction.my_suspected_by)
+                    if (
+                        allowed
+                        and targets
+                        and (targets - allowed or self.character_name in targets)
                     ):
-                        delay = retry_delay_seconds(
-                            exc,
-                            remaining_seconds=REACTION_TASK_TIMEOUT_SECONDS
-                            - (time.perf_counter() - started_at),
+                        raise ValueError("反应包含非法角色")
+                    elapsed = time.perf_counter() - started_at
+                    if elapsed >= REACTION_SLOW_LOG_SECONDS:
+                        logger.info(
+                            "Slow reaction analysis character=%s model=%s duration_ms=%d "
+                            "attempt=%d",
+                            self.character_id,
+                            self.reaction_llm_model,
+                            round(elapsed * 1000),
+                            1,
                         )
-                        if delay is not None:
-                            await asyncio.sleep(delay)
-                            continue
-                    logger.warning(
-                        "Reaction analysis failed character=%s model=%s error=%s "
-                        "status=%s request_id=%s",
-                        self.character_id,
-                        self.reaction_llm_model,
-                        type(exc).__name__,
-                        getattr(exc, "status_code", None),
-                        getattr(exc, "request_id", None),
-                    )
-                    break
+                    return reaction
+                raise ValueError("Missing structured reaction")
+            except Exception as exc:
+                raise_for_inference_recovery(exc)
+                logger.warning(
+                    "Reaction analysis failed character=%s model=%s error=%s",
+                    self.character_id,
+                    self.reaction_llm_model,
+                    type(exc).__name__,
+                )
 
         return SpeechReaction(
             my_suspicion_graph={},
