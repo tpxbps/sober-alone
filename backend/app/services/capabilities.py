@@ -28,6 +28,11 @@ def get_capabilities() -> dict[str, Any]:
         models.append(
             {
                 **public_model_spec(spec),
+                "name": (
+                    "doubao-seed-2.0-lite"
+                    if spec.id == "seed-2.0-lite" and settings.INFERENCE_BACKEND == "direct"
+                    else spec.name
+                ),
                 "model": spec.id,
                 "configured": has_key,
                 "reason": reason,

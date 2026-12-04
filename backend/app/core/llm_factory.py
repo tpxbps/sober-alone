@@ -131,7 +131,7 @@ def create_llm(
         )
 
     return _create_openai_compatible(
-        model_lower,
+        "doubao-seed-2-0-lite-260215" if model_lower == "seed-2.0-lite" else model_lower,
         resolved_key,
         base_url,
         temperature,

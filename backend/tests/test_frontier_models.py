@@ -76,7 +76,10 @@ def test_kimi_requests_low_reasoning_without_sampling_overrides(monkeypatch):
 
 @pytest.mark.parametrize(
     ("backend", "frontier_ids"),
-    [("direct", set()), ("tokendance", {"kimi-k3.1-pro", "qwen4-max", "hy4", "glm-5.4"})],
+    [
+        ("direct", set()),
+        ("tokendance", {"kimi-k3.1-pro", "qwen4-max", "hy4", "glm-5.4", "minimax-m4"}),
+    ],
 )
 def test_selectable_frontier_models_match_supported_routes(monkeypatch, backend, frontier_ids):
     monkeypatch.setattr(settings, "INFERENCE_BACKEND", backend)
@@ -217,3 +220,13 @@ def test_cached_client_rejects_frontier_under_trial_scope(monkeypatch):
                 "https://example.test/gateway/v1/chat/completions", json={"model": "kimi-k3"}
             )
     assert sent == ["cheap", "kimi-k3"]
+
+
+def test_gateway_m4_and_seed_catalog_matches_dispatch(monkeypatch):
+    monkeypatch.setattr(settings, "INFERENCE_BACKEND", "tokendance")
+    models = {row["id"]: row for row in get_capabilities()["models"]}
+    assert models["minimax-m4"]["tier"] == "frontier"
+    assert models["minimax-m4"]["reaction_output_method"] == "function_calling"
+    assert models["seed-2.0-lite"]["name"] == "seed-2.1-lite"
+    assert "doubao-seed-2-0-lite-260215" not in models
+    assert create_game_model("doubao-seed-2-0-lite-260215", "speech").model_name == "seed-2.0-lite"

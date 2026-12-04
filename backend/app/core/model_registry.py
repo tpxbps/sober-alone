@@ -25,6 +25,16 @@ class ModelSpec:
 
 MODEL_SPECS = (
     ModelSpec(
+        "minimax-m4",
+        "minimax-m4",
+        "minimax",
+        "MiniMax",
+        tier="frontier",
+        backends=("tokendance",),
+        reasoning_effort="low",
+        reaction_output_method="function_calling",
+    ),
+    ModelSpec(
         "glm-5.4",
         "glm-5.4",
         "zhipuai",
@@ -113,8 +123,8 @@ MODEL_SPECS = (
         disable_thinking_extra="qwen",
     ),
     ModelSpec(
-        "doubao-seed-2-0-lite-260215",
-        "doubao-seed-2.0-lite",
+        "seed-2.0-lite",
+        "seed-2.1-lite",
         "bytedance",
         "Doubao",
         disable_thinking_extra="doubao",
@@ -144,7 +154,7 @@ DEFAULT_MODELS = {
     "deepseek": "deepseek-flash",
     "stepfun": "step-3.5-flash",
     "alibaba": "qwen3.8-flash",
-    "bytedance": "doubao-seed-2-0-lite-260215",
+    "bytedance": "seed-2.0-lite",
     "mimo": "mimo-v2.5",
     "hunyuan": "hy3",
     "zhipuai": "glm-5.3-flash",
@@ -153,12 +163,13 @@ PROBE_FILE = LOCAL_DATA_DIR / "model-probes.json"
 
 
 MODEL_ALIASES = {
+    "doubao-seed-2-0-lite-260215": "seed-2.0-lite",
     "kimi-k3": "kimi-k3.1-pro",
     "deepseek-v4.1-flash-1017": "deepseek-flash",
     "deepseek-v4.1-flash": "deepseek-flash",
     "deepseek-v4-flash": "deepseek-flash",
     "deepseek-v4-flash-vision-exp": "deepseek-flash",
-    "doubao-seed-2-0-mini-260215": "doubao-seed-2-0-lite-260215",
+    "doubao-seed-2-0-mini-260215": "seed-2.0-lite",
 }
 
 RETIRED_GAME_MODELS = {

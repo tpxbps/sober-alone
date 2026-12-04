@@ -31,7 +31,7 @@ def test_minimax_gateway_availability_and_outage(monkeypatch):
     monkeypatch.setattr(settings, "INFERENCE_BACKEND", "direct")
     assert "minimax-m3.1-flash" not in {row["id"] for row in get_capabilities()["models"]}
     monkeypatch.setattr(settings, "INFERENCE_BACKEND", "tokendance")
-    model = next(row for row in get_capabilities()["models"] if row["provider"] == "minimax")
+    model = next(row for row in get_capabilities()["models"] if row["id"] == "minimax-m3.1-flash")
     assert model["configured"] and model["tier"] == "standard"
     monkeypatch.setattr(settings, "DISABLED_LLM_MODELS", "minimax-m3.1-flash")
     with pytest.raises(ValueError, match="暂停服务"):

@@ -94,7 +94,7 @@ def test_model_registry_keeps_configured_models_available_during_slow_periods(mo
     models = {item["id"]: item for item in capabilities.get_capabilities()["models"]}
 
     assert "qwen3.5-flash-2026-02-23" not in models
-    assert {"qwen3.8-flash", "doubao-seed-2-0-lite-260215"} <= models.keys()
+    assert {"qwen3.8-flash", "seed-2.0-lite"} <= models.keys()
     assert "mimo-v2.5" not in models
     assert models["hy3"]["configured"] is True
     assert models["glm-5.3-flash"]["configured"] is True

@@ -27,7 +27,7 @@ async def test_retired_chat_models_are_not_selectable_or_probed_but_tts_remains(
     capabilities = get_capabilities()
     ids = {item["id"] for item in capabilities["models"]}
     assert not ids.intersection(RETIRED_MODELS | {"doubao-seed-2-0-mini-260215"})
-    assert "doubao-seed-2-0-lite-260215" in ids
+    assert "seed-2.0-lite" in ids
     assert capabilities["features"]["static_tts"]["enabled"]
     for model in RETIRED_MODELS:
         with pytest.raises(ValueError, match="暂停服务"):
@@ -45,7 +45,7 @@ async def test_retired_chat_models_are_not_selectable_or_probed_but_tts_remains(
         await model_health.get_model_health(force_refresh=True)
         assert probed
         assert set(probed) <= ids
-        assert "doubao-seed-2-0-lite-260215" in probed
+        assert "seed-2.0-lite" in probed
     finally:
         model_health.clear_model_health_cache()
 
@@ -60,7 +60,8 @@ async def test_retired_chat_models_are_not_selectable_or_probed_but_tts_remains(
         ("alibaba", "qwen3.8-max-0902", "alibaba", "qwen3.8-flash"),
         ("zhipuai", "glm-5.3", "zhipuai", "glm-5.3-flash"),
         ("deepseek", "deepseek-v4-pro-0813", "deepseek", "deepseek-flash"),
-        ("bytedance", "doubao-seed-2-0-mini-260215", "bytedance", "doubao-seed-2-0-lite-260215"),
+        ("bytedance", "doubao-seed-2-0-lite-260215", "bytedance", "seed-2.0-lite"),
+        ("bytedance", "doubao-seed-2-0-mini-260215", "bytedance", "seed-2.0-lite"),
         ("mimo", None, "deepseek", "deepseek-flash"),
     ],
 )
